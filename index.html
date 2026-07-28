@@ -2,9 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#000000" />
-    <title>Anton Raj Singh | Creative Developer</title>
+    <meta
+      name="description"
+      content="anton raj singh — portfolio. Interfaces built to behave like objects."
+    />
+
+    <title>anton raj singh</title>
+
+    <!-- The first paint has to already be black. Anything else flashes white
+         before React mounts, which wrecks the opening. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #000000;
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
