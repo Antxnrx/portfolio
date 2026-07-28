@@ -1,0 +1,54 @@
+.intro-text {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-text);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  /* Long cues must never run under the glow at narrow widths. */
+  padding-inline: 8vw;
+
+  /* The whole viewport is the trigger; this layer must not eat the click. */
+  pointer-events: none;
+}
+
+/*
+ * Grid rather than flex so the outgoing and incoming cue occupy the same cell
+ * and stay optically centred through the crossfade. Absolutely positioned
+ * children in a flex container would not be centred by it.
+ */
+.intro-text__stage {
+  display: grid;
+  place-items: center;
+}
+
+.intro-text__cue {
+  grid-area: 1 / 1;
+
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: clamp(1.5rem, 3.4vw, 2.75rem);
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+
+  /* No glow, no outline, no shadow. The border is the only light source. */
+}
+
+.intro-text__hint {
+  position: absolute;
+  top: calc(50% + clamp(3.5rem, 8vh, 6rem));
+
+  margin: 0;
+  color: var(--ink-faint);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.18em;
+}

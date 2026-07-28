@@ -1,0 +1,74 @@
+:root {
+  /* Surface ------------------------------------------------------------- */
+  --void: #000000;
+  --ink: #ffffff; /* 21:1  */
+  --ink-dim: #8a8a8a; /* 5.3:1 — body text, passes AA */
+  --ink-faint: #6e6e6e; /* 3.5:1 — large text and hairlines only */
+  --ember-line: #e84a00;
+
+  /* The molten ramp itself lives in border.glsl.ts, where it is consumed.
+     Duplicating it here as unused custom properties would just let the two
+     copies drift. See DESIGN.md for the full table. */
+
+  /* Depth ---------------------------------------------------------------- */
+  --z-canvas: 0;
+  --z-text: 10;
+  --z-overlay: 20;
+
+  /* Motion --------------------------------------------------------------- */
+  --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Type ----------------------------------------------------------------- */
+  --font-sans: 'Archivo Variable', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', Helvetica, Arial, sans-serif;
+
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--void);
+  color: var(--ink);
+  font-family: var(--font-sans);
+
+  /* The intro owns the viewport; nothing scrolls behind it. */
+  overflow: hidden;
+  overscroll-behavior: none;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* The intro layer sits above the homepage so it can cross-fade down onto it. */
+.intro {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  background: var(--void);
+}
+
+/* Available to screen readers, invisible on screen. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
