@@ -1,7 +1,6 @@
 // WebGL2 version of print_art(): each pixel looks up its cell's letter and
 // ink, samples that glyph from the atlas, then screen-blends the
 // bilinearly upscaled halo on top.
-import { COLS, ROWS } from "./sim.ts";
 import type { Atlas } from "./glyphs.ts";
 
 const VERT = `#version 300 es
@@ -65,20 +64,23 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const ink = tex(1, "uInk", gl.NEAREST);
   const halo = tex(2, "uHalo", gl.LINEAR);
   const atlas = tex(3, "uAtlas", gl.NEAREST);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, letters);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, COLS, ROWS, 0, gl.RED, gl.UNSIGNED_BYTE, null);
-  for (const [unit, t] of [[1, ink], [2, halo]] as const) {
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, t);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, COLS, ROWS, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
-  }
+  let COLS = 0, ROWS = 0;
   const uCell = gl.getUniformLocation(prog, "uCell");
   const uSize = gl.getUniformLocation(prog, "uSize");
 
   return {
-    /** Resize the backing store to an exact COLS x ROWS grid of cw x ch cells. */
-    setAtlas(a: Atlas, cw: number, ch: number) {
+    /** Resize the backing store to an exact cols x rows grid of cw x ch cells. */
+    setAtlas(a: Atlas, cw: number, ch: number, cols: number, rows: number) {
+      COLS = cols;
+      ROWS = rows;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, letters);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, COLS, ROWS, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+      for (const [unit, t] of [[1, ink], [2, halo]] as const) {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, COLS, ROWS, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+      }
       canvas.width = COLS * cw;
       canvas.height = ROWS * ch;
       gl.viewport(0, 0, canvas.width, canvas.height);
@@ -89,6 +91,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, a.width, a.height, 0, gl.RED, gl.UNSIGNED_BYTE, a.pixels);
     },
     draw(l: Uint8Array, rgb: Uint8Array, h: Uint8Array) {
+      if (l.length !== COLS * ROWS) return; // stale frame from before a resize
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, letters);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, COLS, ROWS, gl.RED, gl.UNSIGNED_BYTE, l);

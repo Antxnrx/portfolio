@@ -1,7 +1,6 @@
 // The glow from waves.py's print_art(): each cell's light (glyph coverage x ink)
 // blurred at two radii and summed. Matches scipy.ndimage.gaussian_filter
 // (mode="reflect", truncate=4.0). Sigmas are in cells: (rows, cols).
-import { COLS, N, ROWS } from "./sim.ts";
 
 function kernel(sigma: number) {
   const r = Math.floor(4 * sigma + 0.5);
@@ -15,7 +14,7 @@ function kernel(sigma: number) {
 // scipy "reflect" repeats the edge sample: -1 -> 0, n -> n-1.
 const reflect = (i: number, n: number) => (i < 0 ? -i - 1 : i >= n ? 2 * n - i - 1 : i);
 
-function blur(src: Float64Array, dst: Float64Array, tmp: Float64Array, sy: number, sx: number) {
+function blur(src: Float64Array, dst: Float64Array, tmp: Float64Array, sy: number, sx: number, COLS: number, ROWS: number) {
   const ky = kernel(sy), ry = (ky.length - 1) / 2;
   const kx = kernel(sx), rx = (kx.length - 1) / 2;
   for (let y = 0; y < ROWS; y++) {
@@ -42,7 +41,8 @@ function blur(src: Float64Array, dst: Float64Array, tmp: Float64Array, sy: numbe
   }
 }
 
-export function createHalo() {
+export function createHalo(cols: number, rows: number) {
+  const N = cols * rows;
   const light = new Float64Array(N * 3), lit2 = new Float64Array(N * 3);
   const near = new Float64Array(N * 3), far = new Float64Array(N * 3), tmp = new Float64Array(N * 3);
 
@@ -56,8 +56,8 @@ export function createHalo() {
         lit2[k * 3 + c] = (l * l) / 255;
       }
     }
-    blur(light, near, tmp, 0.76, 1.14);
-    blur(lit2, far, tmp, 2.7, 4.05);
+    blur(light, near, tmp, 0.76, 1.14, cols, rows);
+    blur(lit2, far, tmp, 2.7, 4.05, cols, rows);
     for (let i = 0; i < N * 3; i++) {
       const v = 0.42 * near[i] + 1.07 * far[i];
       out[i] = v <= 0 ? 0 : v >= 255 ? 255 : v;
