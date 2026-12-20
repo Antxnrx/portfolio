@@ -1,6 +1,6 @@
 // Line-for-line port of waves.py's simulation (shoreline, beach, sea, spray).
 // Pure math, no DOM: runs in the browser and in Node for the parity test.
-// Each frame yields a COLS x ROWS grid of ASCII codes plus per-cell RGB ink.
+// Each frame yields a cols x rows grid of ASCII codes plus per-cell RGB ink.
 
 export const COLS = 135;
 export const ROWS = 160;
@@ -47,16 +47,56 @@ const pick = (r: Uint8Array, level: number) => {
   return r[i | 0];
 };
 
+/**
+ * How the grid maps onto the scene. The script's maths lives in rotated
+ * shoreline coordinates (S along the shore, D toward the beach), so the frame
+ * can be reshaped: X = (col - cx) * scale, Y = (row - cy) * 1.5 * scale,
+ * S = u*X - v*Y, D = v*X + u*Y, where (u, v) = (cos, sin) of the shore angle.
+ */
+export interface Geometry {
+  cols: number;
+  rows: number;
+  cx: number;
+  cy: number;
+  scale: number;
+  u: number;
+  v: number;
+}
+
+/** The original 1080x1920 framing, exactly as in waves.py. */
+export const PORTRAIT: Geometry = { cols: COLS, rows: ROWS, cx: 67, cy: 79.5, scale: 1, u: 0.607, v: 0.795 };
+
+/**
+ * Desktop framing: the grid takes the viewport's aspect ratio, the shore
+ * flattens to a shallower diagonal that suits a wide frame, and the view
+ * zooms so the scene's fade-out masks (|S| > ~90, D outside about -84..80)
+ * fall near the edges and not across a third of the screen.
+ */
+export function landscape(aspect: number, rows = 112): Geometry {
+  const cols = Math.round(rows * 1.5 * aspect);
+  const halfWidth = 112; // world units visible either side of centre
+  const angle = (27 * Math.PI) / 180;
+  return {
+    cols,
+    rows,
+    cx: (cols - 1) / 2,
+    cy: (rows - 1) / 2,
+    scale: halfWidth / (cols / 2),
+    u: Math.cos(angle),
+    v: Math.sin(angle),
+  };
+}
+
 export interface Frame {
   letters: Uint8Array; // N ASCII codes, row-major from the top
   rgb: Uint8Array; // N*3 ink, zero where the letter is a space
 }
 
-export function createSim(data: Float32Array) {
+export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
   let o = 0;
   const take = (n: number) => data.subarray(o, (o += n));
   const field = take(256 * 256);
-  const seed = take(N), grain = take(N), glint = take(N), lit = take(N), frag = take(N);
+  const rand = [0, 0, 0, 0, 0].map(() => take(COLS * ROWS));
   const pos = take(PARTICLES), emission = take(PARTICLES), life = take(PARTICLES);
   const kicks = take(PARTICLES), cross = take(PARTICLES), spark = take(PARTICLES);
   if (o !== data.length) throw new Error(`waves data: expected ${o} floats, got ${data.length}`);
@@ -74,15 +114,27 @@ export function createSim(data: Float32Array) {
       ((1 - a) * field[j1 + i0] + a * field[j1 + i1]) * b;
   }
 
+  const { cols, rows, cx, cy, scale, u: cu, v: cv } = g;
+  const N = cols * rows; // shadows the portrait N for this grid
+
+  // Per-cell white noise from the script, tiled when the grid is bigger than
+  // 135x160 (identity for the original framing).
+  const [seed, grain, glint, lit, frag] = rand.map((src) => {
+    const a = new Float32Array(N);
+    for (let r = 0, k = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++, k++) a[k] = src[(r % ROWS) * COLS + (c % COLS)];
+    return a;
+  });
+
   // Static per-cell fields (everything in waves.py computed at import time).
   const S = new Float64Array(N), D = new Float64Array(N);
   const bevel = new Float64Array(N), phase = new Float64Array(N), coarse = new Float64Array(N);
   const dune = new Float64Array(N), sandshine = new Float64Array(N), fringe = new Float64Array(N);
   const bed = new Uint8Array(N);
-  for (let r = 0, k = 0; r < ROWS; r++) {
-    for (let c = 0; c < COLS; c++, k++) {
-      const X = c - 67, Y = (r - 79.5) * 1.5;
-      const s = 0.607 * X - 0.795 * Y, d = 0.795 * X + 0.607 * Y;
+  for (let r = 0, k = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++, k++) {
+      const X = (c - cx) * scale, Y = (r - cy) * 1.5 * scale;
+      const s = cu * X - cv * Y, d = cv * X + cu * Y;
       S[k] = s;
       D[k] = d;
       bevel[k] = 3.8 * Math.sin(0.083 * s + 0.6) + 2.7 * Math.sin(0.141 * s - 1.7) + 2.3 * noise(s / 14, 4.1);
@@ -96,10 +148,16 @@ export function createSim(data: Float32Array) {
     }
   }
 
+  // World (X, Y) -> grid cell, inverse of the mapping above.
+  const toCol = (X: number) => rint(X / scale + cx);
+  const toRow = (Y: number) => rint(Y / (1.5 * scale) + cy);
+  const clampTo = (v: number, n: number) => (v < 0 ? 0 : v >= n ? n - 1 : v);
+
+  // Each particle is emitted from the shoreline point (S = pos, D = 0).
   const col = new Int32Array(PARTICLES), by = new Int32Array(PARTICLES);
   for (let i = 0; i < PARTICLES; i++) {
-    col[i] = rint(0.607 * pos[i] + 67);
-    by[i] = rint((-0.795 * pos[i]) / 1.5 + 79.5);
+    col[i] = clampTo(toCol(cu * pos[i]), cols);
+    by[i] = clampTo(toRow(-cv * pos[i]), rows);
   }
 
   // pulse() returns two values; avoid per-cell allocation via scratch vars.
@@ -287,7 +345,7 @@ export function createSim(data: Float32Array) {
         const a = pmod(t - start - emission[i] + 3, 14) - 3;
         const lf = life[i];
         if (!(a > 0 && a < lf)) continue;
-        const pc = by[i] * COLS + col[i];
+        const pc = by[i] * cols + col[i];
         const location = emission[i] + phase[pc];
         const theta = (TAU * (location + start)) / 14;
         const flow = step(-0.25, 0.22, location / span);
@@ -298,13 +356,13 @@ export function createSim(data: Float32Array) {
         const stretch = a / lf;
         const dd = head + a * (speed * 0.8 + kicks[i]) * (1 - 0.36 * stretch);
         const across = pos[i] + a * cross[i];
-        const x = rint(0.607 * across + 0.795 * dd + 67);
-        const y = rint((-0.795 * across + 0.607 * dd - 27 * a * (lf - a)) / 1.5 + 79.5);
-        if (!(x >= 0 && x < COLS && y >= 0 && y < ROWS)) continue;
+        const x = toCol(cu * across + cv * dd);
+        const y = toRow(-cv * across + cu * dd - 27 * a * (lf - a));
+        if (!(x >= 0 && x < cols && y >= 0 && y < rows)) continue;
         const factor = step(0, 0.14, stretch) * step(1, 0.46, stretch);
         const sp = clamp01(spark[i]);
         const r = (121 + 124 * sp) * factor, g = (219 + 36 * sp) * factor, b = (245 + 10 * sp) * factor;
-        const tk = y * COLS + x;
+        const tk = y * cols + x;
         if (Math.max(r, g, b) > Math.max(33, seaRGB[tk * 3 + 1])) {
           wk[writes] = tk;
           wc[writes] = pick(SPRAY, spark[i]);
@@ -338,5 +396,5 @@ export function createSim(data: Float32Array) {
     return out;
   }
 
-  return { frame };
+  return { frame, geometry: g };
 }
