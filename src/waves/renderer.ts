@@ -15,6 +15,7 @@ precision highp int;
 uniform sampler2D uLetters, uInk, uHalo, uAtlas;
 uniform ivec2 uCell;
 uniform vec2 uSize;
+uniform float uDim; // 1 = full scene, lower = quieter behind page content
 out vec4 outColor;
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y); // top-left origin
@@ -26,7 +27,10 @@ void main() {
   float g = texelFetch(uAtlas, ivec2(n % 16, n / 16) * uCell + local, 0).r;
   vec3 paper = g * ink;
   vec3 halo = texture(uHalo, p / uSize).rgb;
-  outColor = vec4(1.0 - (1.0 - paper) * (1.0 - halo), 1.0);
+  // The glow fades faster than the glyphs, so a dimmed scene reads as
+  // calm water and not as a darkened screenshot.
+  vec3 lit = 1.0 - (1.0 - paper * uDim) * (1.0 - halo * uDim * uDim);
+  outColor = vec4(lit, 1.0);
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
@@ -67,6 +71,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   let COLS = 0, ROWS = 0;
   const uCell = gl.getUniformLocation(prog, "uCell");
   const uSize = gl.getUniformLocation(prog, "uSize");
+  const uDim = gl.getUniformLocation(prog, "uDim");
+  gl.uniform1f(uDim, 1);
 
   return {
     /** Resize the backing store to an exact cols x rows grid of cw x ch cells. */
@@ -90,7 +96,8 @@ export function createRenderer(canvas: HTMLCanvasElement) {
       gl.bindTexture(gl.TEXTURE_2D, atlas);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, a.width, a.height, 0, gl.RED, gl.UNSIGNED_BYTE, a.pixels);
     },
-    draw(l: Uint8Array, rgb: Uint8Array, h: Uint8Array) {
+    draw(l: Uint8Array, rgb: Uint8Array, h: Uint8Array, dim = 1) {
+      gl.uniform1f(uDim, dim);
       if (l.length !== COLS * ROWS) return; // stale frame from before a resize
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, letters);
