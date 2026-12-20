@@ -51,7 +51,10 @@ const pick = (r: Uint8Array, level: number) => {
  * How the grid maps onto the scene. The script's maths lives in rotated
  * shoreline coordinates (S along the shore, D toward the beach), so the frame
  * can be reshaped: X = (col - cx) * scale, Y = (row - cy) * 1.5 * scale,
- * S = u*X - v*Y, D = v*X + u*Y, where (u, v) = (cos, sin) of the shore angle.
+ * S = u*X - v*Y, D = v*X + u*Y. On screen, D (toward the beach) points along
+ * (v, u) and S (along the shore) along (u, -v).
+ * `extra` precomputes that many more rows below the frame, so the view can
+ * slide down through the world (scroll parallax) without recomputing it.
  */
 export interface Geometry {
   cols: number;
@@ -61,29 +64,34 @@ export interface Geometry {
   scale: number;
   u: number;
   v: number;
+  extra?: number;
 }
 
 /** The original 1080x1920 framing, exactly as in waves.py. */
 export const PORTRAIT: Geometry = { cols: COLS, rows: ROWS, cx: 67, cy: 79.5, scale: 1, u: 0.607, v: 0.795 };
 
 /**
- * Desktop framing: the grid takes the viewport's aspect ratio, the shore
- * flattens to a shallower diagonal that suits a wide frame, and the view
- * zooms so the scene's fade-out masks (|S| > ~90, D outside about -84..80)
- * fall near the edges and not across a third of the screen.
+ * The portfolio's framing, for any viewport. The grid takes the viewport's
+ * aspect ratio; the beach sits top-right and open sea fills the bottom-left,
+ * so scrolling down drifts out to sea. On wide screens the shore runs as a
+ * shallow diagonal; on tall ones it tilts steeper and the view zooms in.
+ * `extra` rows of world are precomputed below the frame for the scroll.
  */
-export function landscape(aspect: number, rows = 112): Geometry {
-  const cols = Math.round(rows * 1.5 * aspect);
-  const halfWidth = 112; // world units visible either side of centre
-  const angle = (27 * Math.PI) / 180;
+export function shore(aspect: number, extra = 0): Geometry {
+  const wide = aspect >= 1;
+  const rows = wide ? 112 : 150;
+  const cols = Math.max(40, Math.round(rows * 1.5 * aspect));
+  const halfWidth = wide ? 112 : 62; // world units visible either side of centre
+  const beach = ((wide ? 63 : 40) * Math.PI) / 180; // beach direction, degrees above horizontal
   return {
     cols,
     rows,
     cx: (cols - 1) / 2,
-    cy: (rows - 1) / 2,
+    cy: (rows - 1) / 2 + (wide ? 4 : 10), // nudge the shore a little above centre
     scale: halfWidth / (cols / 2),
-    u: Math.cos(angle),
-    v: Math.sin(angle),
+    u: -Math.sin(beach),
+    v: Math.cos(beach),
+    extra,
   };
 }
 
@@ -115,23 +123,26 @@ export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
   }
 
   const { cols, rows, cx, cy, scale, u: cu, v: cv } = g;
-  const N = cols * rows; // shadows the portrait N for this grid
+  const N = cols * rows; // visible cells (shadows the portrait N)
+  const extra = g.extra ?? 0;
+  const worldRows = rows + extra;
+  const W = cols * worldRows; // precomputed cells, visible + below
 
   // Per-cell white noise from the script, tiled when the grid is bigger than
   // 135x160 (identity for the original framing).
   const [seed, grain, glint, lit, frag] = rand.map((src) => {
-    const a = new Float32Array(N);
-    for (let r = 0, k = 0; r < rows; r++)
+    const a = new Float32Array(W);
+    for (let r = 0, k = 0; r < worldRows; r++)
       for (let c = 0; c < cols; c++, k++) a[k] = src[(r % ROWS) * COLS + (c % COLS)];
     return a;
   });
 
   // Static per-cell fields (everything in waves.py computed at import time).
-  const S = new Float64Array(N), D = new Float64Array(N);
-  const bevel = new Float64Array(N), phase = new Float64Array(N), coarse = new Float64Array(N);
-  const dune = new Float64Array(N), sandshine = new Float64Array(N), fringe = new Float64Array(N);
-  const bed = new Uint8Array(N);
-  for (let r = 0, k = 0; r < rows; r++) {
+  const S = new Float64Array(W), D = new Float64Array(W);
+  const bevel = new Float64Array(W), phase = new Float64Array(W), coarse = new Float64Array(W);
+  const dune = new Float64Array(W), sandshine = new Float64Array(W), fringe = new Float64Array(W);
+  const bed = new Uint8Array(W);
+  for (let r = 0, k = 0; r < worldRows; r++) {
     for (let c = 0; c < cols; c++, k++) {
       const X = (c - cx) * scale, Y = (r - cy) * 1.5 * scale;
       const s = cu * X - cv * Y, d = cv * X + cu * Y;
@@ -157,7 +168,7 @@ export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
   const col = new Int32Array(PARTICLES), by = new Int32Array(PARTICLES);
   for (let i = 0; i < PARTICLES; i++) {
     col[i] = clampTo(toCol(cu * pos[i]), cols);
-    by[i] = clampTo(toRow(-cv * pos[i]), rows);
+    by[i] = clampTo(toRow(-cv * pos[i]), worldRows);
   }
 
   // pulse() returns two values; avoid per-cell allocation via scratch vars.
@@ -180,7 +191,10 @@ export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
   // Scratch for the two-phase spray write (numpy evaluates `keep` before assigning).
   const wk = new Int32Array(PARTICLES), wc = new Uint8Array(PARTICLES), wrgb = new Float64Array(PARTICLES * 3);
 
-  function frame(time: number): Frame {
+  /** rowOffset: how many rows down the precomputed world the view starts (0..extra). */
+  function frame(time: number, rowOffset = 0): Frame {
+    const off = Math.max(0, Math.min(extra, Math.round(rowOffset)));
+    const base = off * cols;
     const t = pmod(time, PERIOD);
     const w = (TAU * t) / PERIOD;
     const sw = Math.sin(w), cw = Math.cos(w);
@@ -188,8 +202,9 @@ export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
     const s3w = Math.sin(3 * w), c3w = Math.cos(3 * w);
 
     for (let k = 0; k < N; k++) {
-      const s = S[k], d = D[k], ph = phase[k], bv = bevel[k], co = coarse[k];
-      const gr = grain[k], gl = glint[k], li = lit[k], fr = frag[k];
+      const wi = k + base; // index into the precomputed world
+      const s = S[wi], d = D[wi], ph = phase[wi], bv = bevel[wi], co = coarse[wi];
+      const gr = grain[wi], gl = glint[wi], li = lit[wi], fr = frag[wi];
 
       // ---- shoreline / drift ----
       const ts = t + ph;
@@ -211,13 +226,13 @@ export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
         let wet = step(0.2, 1.19, high) * step(8.4, 1, high) * step(52, 41, d - bv);
         wet = Math.max(wet, step(7, -1, d - bv) * step(0.05, 0.84, low) * step(5.6, 1, low));
         wet = Math.max(wet, 0.8 * step(13, 0, z));
-        const light = fringe[k] * sandshine[k] * (0.91 + 0.23 * bell((d - 19) / 23));
+        const light = fringe[wi] * sandshine[wi] * (0.91 + 0.23 * bell((d - 19) / 23));
         const gain = light * (1 - 0.53 * wet);
-        let label = gr > 0.93 ? pick(SAND_SPARK, li) : bed[k];
-        if (gain < 0.115 || seed[k] > fringe[k] || z <= 0) label = SPACE;
+        let label = gr > 0.93 ? pick(SAND_SPARK, li) : bed[wi];
+        if (gain < 0.115 || seed[wi] > fringe[wi] || z <= 0) label = SPACE;
         beachLetters[k] = label;
         if (label !== SPACE) {
-          const v1 = clamp01(gr * 0.85 + 0.25 * dune[k]);
+          const v1 = clamp01(gr * 0.85 + 0.25 * dune[wi]);
           let r = 129 + 126 * v1, g = 62 + 122 * v1, b = 34 + 56 * v1;
           const v2 = clamp01(wet * 0.49);
           r += (189 - r) * v2;
@@ -357,7 +372,7 @@ export function createSim(data: Float32Array, g: Geometry = PORTRAIT) {
         const dd = head + a * (speed * 0.8 + kicks[i]) * (1 - 0.36 * stretch);
         const across = pos[i] + a * cross[i];
         const x = toCol(cu * across + cv * dd);
-        const y = toRow(-cv * across + cu * dd - 27 * a * (lf - a));
+        const y = toRow(-cv * across + cu * dd - 27 * a * (lf - a)) - off;
         if (!(x >= 0 && x < cols && y >= 0 && y < rows)) continue;
         const factor = step(0, 0.14, stretch) * step(1, 0.46, stretch);
         const sp = clamp01(spark[i]);
