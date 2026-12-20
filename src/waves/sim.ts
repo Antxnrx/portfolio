@@ -86,8 +86,9 @@ export function shore(aspect: number, extra = 0): Geometry {
   return {
     cols,
     rows,
-    cx: (cols - 1) / 2,
-    cy: (rows - 1) / 2 + (wide ? 4 : 10), // nudge the shore a little above centre
+    // Push the shore up and right, leaving the bottom-left (where the name sits) as open water.
+    cx: (cols - 1) / 2 + (wide ? 0.1 : 0.14) * cols,
+    cy: (rows - 1) / 2 - (wide ? 0.12 : 0.08) * rows,
     scale: halfWidth / (cols / 2),
     u: -Math.sin(beach),
     v: Math.cos(beach),
