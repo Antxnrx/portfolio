@@ -344,6 +344,18 @@ ul {
   }
 }
 
+/* "040m / charted waters": a depth reading under each heading. */
+.depth {
+  margin: calc(var(--step) * -1.1) 0 calc(var(--step) * 1.2);
+  color: var(--tq);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+}
+
+.depth span {
+  color: var(--faint);
+}
+
 .section__note {
   max-width: var(--measure);
   margin-bottom: calc(var(--step) * 1.5);
