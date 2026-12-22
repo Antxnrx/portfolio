@@ -16,6 +16,7 @@ uniform sampler2D uLetters, uInk, uHalo, uAtlas;
 uniform ivec2 uCell;
 uniform vec2 uSize;
 uniform float uDim; // 1 = full scene, lower = quieter behind page content
+uniform bool uClear; // transparent canvas: alpha follows brightness (premultiplied)
 out vec4 outColor;
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uSize.y - gl_FragCoord.y); // top-left origin
@@ -30,7 +31,9 @@ void main() {
   // The glow fades faster than the glyphs, so a dimmed scene reads as
   // calm water and not as a darkened screenshot.
   vec3 lit = 1.0 - (1.0 - paper * uDim) * (1.0 - halo * uDim * uDim);
-  outColor = vec4(lit, 1.0);
+  // Premultiplied: dark cells let the page show through, lit ones cover it,
+  // which composites much like the screen blend used for the halo.
+  outColor = uClear ? vec4(lit, max(lit.r, max(lit.g, lit.b))) : vec4(lit, 1.0);
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string) {
@@ -41,8 +44,8 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
   return s;
 }
 
-export function createRenderer(canvas: HTMLCanvasElement) {
-  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, preserveDrawingBuffer: false });
+export function createRenderer(canvas: HTMLCanvasElement, { transparent = false } = {}) {
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: transparent, preserveDrawingBuffer: false });
   if (!gl) throw new Error("WebGL2 is not available");
   const prog = gl.createProgram()!;
   gl.attachShader(prog, compile(gl, gl.VERTEX_SHADER, VERT));
@@ -73,6 +76,7 @@ export function createRenderer(canvas: HTMLCanvasElement) {
   const uSize = gl.getUniformLocation(prog, "uSize");
   const uDim = gl.getUniformLocation(prog, "uDim");
   gl.uniform1f(uDim, 1);
+  gl.uniform1i(gl.getUniformLocation(prog, "uClear"), transparent ? 1 : 0);
 
   return {
     /** Resize the backing store to an exact cols x rows grid of cw x ch cells. */
