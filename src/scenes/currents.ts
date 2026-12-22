@@ -1,13 +1,17 @@
 // The stack as four currents: each band flows at its own speed and meanders,
 // drawn as dashes with chevron heads, labelled in-grid at the left edge.
-import { bell, FOAM, hash, noise, pick, put, ramp, SAND, SEA, STONE, text, TQ, type RGB } from "../field/paint.ts";
+import { bell, FOAM, hash, mix, noise, pick, put, ramp, SAND, SEA, STONE, text, TQ, type RGB } from "../field/paint.ts";
 import type { Painter } from "../field/field.ts";
 
 const FLOW = ramp(" .-~=");
 const INKS: RGB[] = [TQ, FOAM, SAND, SEA];
 
+/**
+ * labels: one per band. cargo: the tools in each band, which ride the
+ * current as words, so the scene reads as the stack and not only as motion.
+ */
 export const currents =
-  (labels: string[]): Painter =>
+  (labels: string[], cargo: string[][] = []): Painter =>
   (g, { t }) => {
     const { cols, rows } = g;
     const n = labels.length;
@@ -39,6 +43,20 @@ export const currents =
           else if (on) put(g, c, r, pick(FLOW, core * (0.5 + f)), ink, (0.25 + 0.8 * core * f) * fade);
           else if (core > 0.5 && hash(c, r) > 0.8) put(g, c, r, 46, ink, 0.3 * fade);
         }
+      }
+      // Words riding the flow, spaced evenly and wrapping round.
+      const words = cargo[b] ?? [];
+      const span = cols - pad;
+      if (words.length && span > 20) {
+        const gap = Math.max(span / words.length, 14);
+        const loop = gap * words.length;
+        words.forEach((w, i) => {
+          const x = pad + ((i * gap + t * speed * 0.55) % loop);
+          if (x + w.length >= cols) return;
+          const y = Math.round(lane * (b + 0.5) + 0.9 * Math.sin(x * 0.05 + t * 0.45 + b * 1.7));
+          const edge = Math.min(1, (x - pad) / 6, (cols - x - w.length) / 6);
+          text(g, x, y, w, mix(ink, FOAM, 0.55), 1.15 * edge);
+        });
       }
       const lr = Math.round(lane * (b + 0.5));
       text(g, 0, lr, labels[b], ink, 1);

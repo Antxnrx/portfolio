@@ -31,7 +31,10 @@ const scenes: Record<string, Make> = {
     const cards = [...document.querySelectorAll<HTMLElement>(".work .card")];
     return { paint: sonar(textOf(".work .card__name"), () => activeCard(cards)), cell: 7 };
   },
-  currents: () => ({ paint: currents(textOf(".stack dt")), cell: 7 }),
+  currents: () => {
+    const cargo = textOf(".stack dd").map((d) => d.split(",").map((w) => w.trim()));
+    return { paint: currents(textOf(".stack dt"), cargo), cell: 7 };
+  },
   descent: (el) => ({ paint: descent, cell: 7, track: el.closest("section")?.querySelector<HTMLElement>(".log") ?? undefined }),
   jelly: () => ({ paint: jelly, cell: 7 }),
 };
