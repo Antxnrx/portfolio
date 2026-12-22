@@ -27,12 +27,13 @@ export const swell =
         }
         if (z < 0.7) {
           const k = 0.45 + 0.55 * crest * bell(z);
-          put(g, c, r, pick(R_FOAM, 0.25 + 0.7 * k * calm), mix(TQ, FOAM, crest * calm), fade * (0.5 + 0.6 * k));
+          if (k < 0.5 && hash(c, r) > 0.6) continue; // broken, not a solid line
+          put(g, c, r, pick(R_FOAM, 0.15 + 0.5 * k * calm), mix(TQ, FOAM, crest * calm), fade * (0.35 + 0.55 * k));
           continue;
         }
         const body = Math.exp(-z * 0.33) * (0.45 + 0.55 * noise(c * 0.18 - t * 0.5, r * 0.7 + t * 0.2));
-        if (body < 0.12) continue;
-        put(g, c, r, pick(R_MARKS, 0.2 + body), mix(DEEP, SEA, body), fade * (0.35 + 0.8 * body));
+        if (body < 0.2 || hash(c * 3, r) > 0.35 + 0.6 * body) continue;
+        put(g, c, r, pick(R_MARKS, 0.1 + 0.8 * body), mix(DEEP, SEA, body), fade * (0.3 + 0.6 * body));
       }
     }
   };
