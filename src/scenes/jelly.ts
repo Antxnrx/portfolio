@@ -29,8 +29,8 @@ export const jelly: Painter = (g, { t, pointer }) => {
     const pulse = 0.5 + 0.5 * Math.sin(t * 1.5 + i * 2.1);
     const jx = cols * (i === 0 ? 0.34 : 0.72) + 3 * Math.sin(t * 0.21 + i * 2);
     const jy = rows * (i === 0 ? 0.32 : 0.48) - 2.2 * pulse + 1.5 * Math.sin(t * 0.3 + i);
-    const rx = (Math.min(13, cols * 0.14) + 1.6 * pulse) * size;
-    const ry = (Math.min(5.5, rows * 0.2) - 0.8 * pulse) * size;
+    const rx = (Math.min(17, cols * 0.19) + 2 * pulse) * size;
+    const ry = (Math.min(7, rows * 0.2) - 1.1 * pulse) * size;
     const lit = 0.65 + 0.35 * pulse + 0.6 * bell(Math.hypot(jx - lc, (jy - lr) * 1.5) / 12);
     const ink = i === 0 ? TQ : mix(TQ, SAND, 0.65);
 
@@ -53,20 +53,31 @@ export const jelly: Painter = (g, { t, pointer }) => {
     for (let c = Math.round(jx - rx); c <= Math.round(jx + rx); c++)
       put(g, c, rim + (Math.sin(c * 0.9 - t * 4) > 0.6 ? 1 : 0), 126, FOAM, lit * 0.8);
 
-    // Tentacles trailing and swaying; the inner two are thicker oral arms.
-    const strands = 7;
-    const length = (rows * 0.42 + 3 * pulse) * size;
+    // Tentacles: thin trailing threads that drift and taper, each on its own
+    // rhythm, plus two frilly oral arms close to the centre.
+    const strands = 6;
+    const length = (rows * 0.5 + 4 * pulse) * size;
+    const at = (k: number, s: number) => {
+      const ox = ((k + 0.5) / strands - 0.5) * 2 * rx * 0.62;
+      const amp = 0.4 + s * 0.11;
+      return jx + ox * (1 - s / (length * 2.2)) + amp * Math.sin(s * 0.3 - t * (1.6 + 0.3 * hash(k, i)) + k * 1.9 + i);
+    };
     for (let k = 0; k < strands; k++) {
-      const ox = ((k / (strands - 1)) * 2 - 1) * rx * 0.8;
-      const arm = k === 3 || k === 2 || k === 4;
-      for (let s = 1; s < length; s++) {
-        const sway = (1 + s * 0.08) * Math.sin(s * 0.38 - t * 2.4 + k * 0.9);
-        const x = jx + ox * (1 - s / (length * 3)) + sway;
-        const nx = jx + ox * (1 - (s + 1) / (length * 3)) + (1 + (s + 1) * 0.08) * Math.sin((s + 1) * 0.38 - t * 2.4 + k * 0.9);
-        const slope = nx - x;
-        const code = arm ? (s % 3 === 0 ? 111 : 58) : slope > 0.35 ? 92 : slope < -0.35 ? 47 : 124; // o : \ / |
-        const fade = 1 - s / length;
-        put(g, x, rim + s, code, mix(SEA, arm ? FOAM : ink, fade), lit * (0.25 + 0.75 * fade));
+      const len = length * (0.7 + 0.3 * hash(k, i + 4));
+      for (let s = 1; s < len; s++) {
+        if (hash(k * 13 + s, i) > 0.92) continue; // threads break up, like they catch the light
+        const x = at(k, s), slope = at(k, s + 1) - x;
+        const code = slope > 0.45 ? 92 : slope < -0.45 ? 47 : slope > 0.15 ? 41 : slope < -0.15 ? 40 : 124; // \ / ) ( |
+        const fade = 1 - s / len;
+        put(g, x, rim + s, code, mix(SEA, ink, fade), lit * (0.15 + 0.7 * fade));
+      }
+    }
+    for (const side of [-1, 1]) {
+      const len = length * 0.45;
+      for (let s = 1; s < len; s++) {
+        const x = jx + side * (1.2 + 0.6 * Math.sin(s * 0.7 - t * 2 + side)) + 0.3 * s * Math.sin(t * 0.8 + side);
+        const fade = 1 - s / len;
+        put(g, x, rim + s, s % 2 ? 126 : 58, mix(ink, FOAM, 0.5 * fade), lit * (0.3 + 0.6 * fade)); // ~ :
       }
     }
   }
