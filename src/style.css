@@ -708,3 +708,52 @@ ul {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- scenes */
+
+/* Inline ascii scenes (see field/field.ts). Each box sets its own height;
+   the canvas is laid over it so it never feeds back into layout. */
+.scene,
+.swell {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+}
+
+.scene canvas,
+.swell canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+}
+
+.swell {
+  height: clamp(4.5rem, 9vw, 7rem);
+  margin-top: clamp(3rem, 8vh, 5rem);
+}
+
+.split {
+  display: grid;
+  gap: calc(var(--step) * 1.5);
+}
+
+@media (min-width: 1000px) {
+  .split--about {
+    grid-template-columns: minmax(0, 72ch) minmax(0, 1fr);
+    gap: 4ch;
+    align-items: center;
+  }
+}
+
+/* A pool of darkness under each scene so it reads apart from the shore behind. */
+.scene::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  background: radial-gradient(closest-side, #000 55%, #0000);
+}
+
+.scene--lighthouse {
+  height: clamp(16rem, 34vw, 26rem);
+}
