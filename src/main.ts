@@ -3,6 +3,7 @@ import "@fontsource/ibm-plex-mono/500.css";
 import "@fontsource/ibm-plex-mono/600.css";
 import "./style.css";
 import { startScene } from "./scene.ts";
+import { mountScenes } from "./scenes/index.ts";
 import {
   drawFrames,
   fillBanners,
@@ -25,6 +26,7 @@ drawFrames();
 setupDecoding();
 setupReveals();
 setupScrollUI();
+mountScenes({ still: () => frozenAt !== null || reducedMotion.matches, stillTime: frozenAt ?? 4 });
 
 startScene({
   canvas: document.querySelector<HTMLCanvasElement>("#shore")!,
