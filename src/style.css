@@ -757,3 +757,55 @@ ul {
 .scene--lighthouse {
   height: clamp(16rem, 34vw, 26rem);
 }
+
+.scene--sonar {
+  height: min(28rem, 80vw);
+}
+
+.scene--currents {
+  height: clamp(11rem, 18vw, 15rem);
+  margin-bottom: calc(var(--step) * 1.5);
+}
+
+.scene--descent {
+  display: none;
+}
+
+.scene--jelly {
+  height: clamp(18rem, 30vw, 26rem);
+}
+
+@media (min-width: 1000px) {
+  /* The scope stays in view while the cards scroll past it. */
+  .split--work {
+    grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    gap: 4ch;
+    align-items: start;
+  }
+  .scene--sonar {
+    position: sticky;
+    top: 5.5rem;
+    height: min(78vh, 40rem);
+  }
+  .split--work .work {
+    grid-template-columns: 1fr;
+  }
+
+  .split--log {
+    grid-template-columns: minmax(0, 72ch) minmax(0, 1fr);
+    gap: 6ch;
+    align-items: start;
+  }
+  .scene--descent {
+    display: block;
+    position: sticky;
+    top: 5.5rem;
+    height: min(78vh, 44rem);
+  }
+
+  .split--studio {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 4ch;
+    align-items: center;
+  }
+}
