@@ -35,13 +35,14 @@ export const lighthouse: Painter = (g, { t }) => {
     const near = (r - hz) / Math.max(1, rows - hz); // 0 at the horizon
     for (let c = 0; c < cols; c++) {
       const s = noise(c * 0.09 - t * 0.35, r * 0.8 + t * 0.15) + 0.35 * Math.sin(c * 0.21 + r * 1.3 - t * 1.4);
-      const k = (0.18 + 0.5 * near) * (0.6 + 0.6 * s);
-      if (k > 0.14) put(g, c, r, pick(R_MARKS, 0.15 + k), mix(DEEP, SEA, 0.3 + 0.6 * s), 0.35 + 0.7 * k);
+      const k = (0.12 + 0.55 * near) * (0.5 + 0.7 * s);
+      if (k > 0.2 && hash(c, r * 3 + 1) < 0.45 + 0.5 * near)
+        put(g, c, r, pick(R_MARKS, 0.05 + 0.8 * k), mix(DEEP, SEA, 0.3 + 0.6 * s), 0.3 + 0.6 * k);
       // The lamp's reflection: a wobbling column of sand glints under the tower.
       const wob = c - lx - 1.6 * Math.sin(r * 0.9 - t * 2.3) * near;
-      const glint = bell(wob / (1 + 3.2 * near)) * (0.35 + 0.65 * Math.max(flare, Math.abs(side) * 0.5));
-      if (glint > 0.22 && hash(c, r + ((t * 6) | 0)) < 0.55 + 0.4 * glint)
-        put(g, c, r, pick(BEAM, 0.3 + glint), SAND, 0.4 + 0.7 * glint);
+      const glint = bell(wob / (0.8 + 2.6 * near)) * (0.3 + 0.7 * Math.max(flare, Math.abs(side) * 0.4));
+      if (glint > 0.25 && hash(c, r + ((t * 6) | 0)) < 0.25 + 0.5 * glint)
+        put(g, c, r, pick(BEAM, 0.2 + 0.8 * glint), SAND, 0.3 + 0.6 * glint);
     }
   }
 
