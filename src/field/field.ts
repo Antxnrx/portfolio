@@ -49,7 +49,7 @@ export async function mountField(canvas: HTMLCanvasElement, paint: Painter, o: F
   let g: Grid | null = null;
   let halo: ReturnType<typeof createHalo> | null = null;
   let haloOut = new Uint8Array(0);
-  let coverage = new Float32Array(128);
+  let coverage: Float32Array = new Float32Array(128);
   let cellCss = 0;
   let key = "";
 
