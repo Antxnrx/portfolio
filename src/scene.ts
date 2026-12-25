@@ -5,6 +5,7 @@ import { shore, type Geometry } from "./waves/sim.ts";
 import { buildAtlas, FONT } from "./waves/glyphs.ts";
 import { createRenderer } from "./waves/renderer.ts";
 import type { FromWorker, ToWorker } from "./ocean/worker.ts";
+import { ambient } from "./ocean/water.ts";
 import type { Box, World } from "./ocean/world.ts";
 
 export interface SceneOptions {
@@ -17,7 +18,7 @@ export interface SceneOptions {
 const SPARE = 14; // rows rendered above and below the screen, so fast scrolls stay covered
 
 /** Everything the water goes calm behind. */
-const QUIET = "[data-quiet], .rule .decode, .depth, .section__note, .about > *, .card, .stack > div, .log li, .studio li, .contact__h, .contact__line, .links, .foot p";
+const QUIET = ".banner, .hero__line, [data-quiet], .rule .decode, .depth, .section__note, .about > *, .card, .stack > div, .log li, .studio li, .contact__h, .contact__line, .links, .foot p";
 
 export async function startScene(o: SceneOptions) {
   await document.fonts.load(FONT);
@@ -73,6 +74,7 @@ export async function startScene(o: SceneOptions) {
     worldRows = document.documentElement.scrollHeight / cellH;
     const anchors: World["anchors"] = {};
     for (const el of document.querySelectorAll<HTMLElement>("[data-anchor]")) anchors[el.dataset.anchor!] = toBox(el);
+    document.querySelectorAll(".card").forEach((el, i) => (anchors[`card${i}`] = toBox(el)));
     const world: World = {
       cols: g.cols,
       rows: worldRows,
@@ -85,6 +87,14 @@ export async function startScene(o: SceneOptions) {
     if (key === worldKey) return;
     worldKey = key;
     send({ type: "world", world });
+    // The same water as a plain gradient behind the canvas, in case a hard
+    // fling outruns the next frame.
+    const line = world.waterline * cellH;
+    const stops = Array.from({ length: 21 }, (_, i) => {
+      const y = line + ((worldRows * cellH - line) * i) / 20;
+      return `rgb(${ambient(i / 20).map(Math.round).join(" ")}) ${y.toFixed(0)}px`;
+    });
+    o.canvas.parentElement!.style.background = `linear-gradient(#000 ${line.toFixed(0)}px, ${stops.join(", ")})`;
   }
 
   const epoch = performance.now();
@@ -93,17 +103,29 @@ export async function startScene(o: SceneOptions) {
   let frames = 0, statsAt = performance.now(), simMs = 0;
   const mouse = { x: 0, y: 0, on: false };
   addEventListener("pointermove", (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, on: e.pointerType === "mouse" }), { passive: true });
-  document.documentElement.addEventListener("pointerleave", () => (mouse.on = false));
+  // When the pointer leaves, it drifts off rather than vanishing, so fish that
+  // were dodging it swim back instead of snapping.
+  let leaving = false;
+  document.documentElement.addEventListener("pointerleave", () => (leaving = true));
+  document.documentElement.addEventListener("pointerenter", () => (leaving = false));
 
+  // While scrolling, spend the spare rows on the side the page is heading for.
+  let lead = 0, lastY = scrollY;
+  const aim = () => {
+    const rows = ((scrollY - lastY) / cellH) * 3;
+    lastY = scrollY;
+    lead = Math.round(Math.max(1 - SPARE, Math.min(SPARE - 1, rows)));
+  };
   const wantTop = () => {
     const last = Math.max(0, Math.floor(worldRows - g.rows));
-    return Math.min(last, Math.max(0, Math.round(scrollY / cellH) - SPARE));
+    return Math.min(last, Math.max(0, Math.round(scrollY / cellH) - SPARE + lead));
   };
 
   function request() {
     if (inFlight) return;
     inFlight = true;
     askedAt = performance.now();
+    if (leaving && mouse.on && (mouse.x -= 30) < -500) mouse.on = false;
     const top = wantTop();
     const t = o.still() ? o.stillTime : (askedAt - epoch) / 1000;
     const pointer = { c: mouse.x / cellW, r: (mouse.y + scrollY) / cellH - top, on: mouse.on && !o.still() };
@@ -119,6 +141,7 @@ export async function startScene(o: SceneOptions) {
   };
 
   function tick() {
+    aim();
     if (latest && fresh) {
       renderer.draw(latest.letters, latest.rgb, latest.halo);
       drawnTop = latest.top;
