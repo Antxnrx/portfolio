@@ -42,6 +42,7 @@ export interface Pose {
   t: number;
   lit: number; // overall brightness, 1 = normal
   seed?: number;
+  poke?: number; // seconds since the visitor last clicked it; missing or Infinity = not clicked
 }
 
 /** 0 at the surface, 1 on the seabed. */
