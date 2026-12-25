@@ -7,7 +7,7 @@
   --foam: #f0fdff; /* 20.0:1  headings */
   --ink: #d5e6e8; /* 16.0:1  body */
   --dim: #8ea4a8; /*  8.0:1  secondary text */
-  --faint: #56686c; /*  3.6:1  ascii chrome only, never body text */
+  --faint: #6f868b; /*  5.4:1  ascii chrome only, never body text */
   --tq: #1de7e0; /* 13.3:1  links, live accents */
   --sand: #ffb85a; /* 12.6:1  highlights */
 
@@ -137,7 +137,7 @@ ul {
   gap: 1rem;
   padding: 1rem var(--gutter);
   font-size: 0.8125rem;
-  background: linear-gradient(#000 55%, #0000);
+  background: linear-gradient(#000c, #0006 60%, #0000);
 }
 
 .bar__mark {
@@ -417,10 +417,19 @@ ul {
   gap: 2rem;
 }
 
+/* Cards drift down in two loose columns, leaving open water beside each one
+   for whatever is swimming past. */
 @media (min-width: 900px) {
   .work {
     grid-template-columns: 1fr 1fr;
-    gap: 2.5rem 3rem;
+    gap: 0 4rem;
+  }
+  .card {
+    grid-column: 1;
+    margin-top: 2rem;
+  }
+  .card:nth-child(even) {
+    grid-column: 2;
   }
 }
 
@@ -609,7 +618,6 @@ ul {
   left: -3.5ch;
   top: 0;
   color: var(--faint);
-  background: var(--void);
   transition: color 0.3s var(--ease);
 }
 
@@ -736,4 +744,14 @@ ul {
 /* Open water between the hero and the first section, where the surface is crossed. */
 .crossing {
   height: 55svh;
+}
+
+/* Quiet stretches between sections: the big creatures appear here. */
+.open-water {
+  height: 45svh;
+}
+
+.contact__up {
+  margin-top: 2.5rem;
+  font-size: 0.875rem;
 }
