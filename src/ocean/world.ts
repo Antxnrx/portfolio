@@ -25,7 +25,21 @@ export interface Moment {
   t: number; // seconds
   top: number; // world row of grid row 0
   world: World;
-  pointer: { c: number; r: number; on: boolean }; // in grid cells
+  pointer: Pointer;
+  /**
+   * Make a spot clickable for this frame: an ellipse at (x, y) in grid cells,
+   * rx cells wide and ry rows tall each way. Returns the seconds since it was
+   * last clicked, Infinity if never. Later spots sit on top of earlier ones.
+   */
+  touch: (name: string, x: number, y: number, rx: number, ry: number) => number;
+}
+
+/** The mouse in grid cells. ease ramps 0..1 as it arrives and leaves. */
+export interface Pointer {
+  c: number;
+  r: number;
+  on: boolean;
+  ease: number;
 }
 
 export type Layer = (g: Grid, m: Moment) => void;
