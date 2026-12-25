@@ -140,3 +140,36 @@ export function setupScrollUI() {
   };
   requestAnimationFrame(update);
 }
+
+/** What each hidden thing says when it is found. The order is the order of the dive. */
+const SECRETS: Record<string, string> = {
+  crab: "a crab. it is very busy.",
+  shoal: "the shoal noticed you.",
+  turtle: "an old friend, going the other way.",
+  clownfish: "someone is home.",
+  seahorse: "a bow, for a guest.",
+  manta: "the manta dips a wing.",
+  jellyfish: "you lit one up.",
+  octopus: "it waves. with one of eight.",
+  lantern: "he was just shy.",
+  scallop: "a pearl. finders keepers.",
+  chest: "treasure. it was the friends we shipped with.",
+  whale: "you called, and she came.",
+};
+
+/** A quiet line in the corner that counts what the visitor has found, kept for this visit. */
+export function setupSecrets() {
+  const line = document.querySelector<HTMLElement>(".finds")!;
+  const total = Object.keys(SECRETS).length;
+  const found = new Set<string>();
+  let timer = 0;
+  return (name: string) => {
+    const says = SECRETS[name];
+    if (!says) return;
+    found.add(name);
+    line.textContent = `${says} [${found.size}/${total}]${found.size === total ? " that is all of them." : ""}`;
+    line.classList.add("is-on");
+    clearTimeout(timer);
+    timer = window.setTimeout(() => line.classList.remove("is-on"), 5000);
+  };
+}

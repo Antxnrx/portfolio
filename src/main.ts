@@ -10,6 +10,7 @@ import {
   setupDecoding,
   setupReveals,
   setupScrollUI,
+  setupSecrets,
 } from "./ui.ts";
 
 document.documentElement.classList.add("js");
@@ -29,6 +30,7 @@ startScene({
   canvas: document.querySelector<HTMLCanvasElement>("#shore")!,
   still: () => frozenAt !== null || reducedMotion.matches,
   stillTime: frozenAt ?? 6.4,
+  onFound: setupSecrets(),
   onStats: params.has("debug") ? (s) => (stats.textContent = s) : undefined,
 }).catch((err) => {
   // No WebGL2 (or the data failed to load): the page is still whole on black.

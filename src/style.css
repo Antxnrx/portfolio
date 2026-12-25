@@ -758,3 +758,31 @@ ul {
   margin-top: 2.5rem;
   font-size: 0.875rem;
 }
+
+/* ---------------------------------------------------------------- secrets */
+
+/* Something in the water under the pointer will answer a click. */
+.is-hot,
+.is-hot body {
+  cursor: pointer;
+}
+
+.finds {
+  position: fixed;
+  right: var(--gutter);
+  bottom: 2.6rem; /* sits on the scroll meter, clear of the copy on the left */
+  z-index: 5;
+  max-width: calc(100vw - 2 * var(--gutter));
+  padding: 0.15em 1ch;
+  background: #000a;
+  color: var(--sand);
+  font-size: 0.75rem;
+  opacity: 0;
+  text-shadow: 0 0 0.6em #000, 0 0 0.3em #000;
+  transition: opacity 0.6s var(--ease);
+  pointer-events: none;
+}
+
+.finds.is-on {
+  opacity: 1;
+}
