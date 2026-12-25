@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>creature lab</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #020c18; color: #8ea4a8; font: 12px monospace; }
+      #tank { position: fixed; inset: 0; }
+      #list { position: fixed; left: 8px; bottom: 8px; }
+    </style>
+  </head>
+  <body>
+    <!-- Dev only, not part of the build: /lab.html?c=<name>&t=<seconds>&cell=5 -->
+    <div id="tank"><canvas></canvas></div>
+    <div id="list"></div>
+    <script type="module" src="/src/lab.ts"></script>
+  </body>
+</html>
