@@ -4,7 +4,7 @@
 // the same looping path a little later than its neighbour, so a turn, and the
 // silver flash that comes with it, travels through the school as a wave.
 import {
-  bell, clamp01, DEEP, FLASH, FOAM, hash, mix, noise, pick, put, R_FOAM, SAND, SEA, step, TQ,
+  bell, clamp01, DEEP, EMBER, FLASH, FOAM, hash, mix, noise, pick, put, R_FOAM, SAND, SEA, step, TQ,
   type Grid, type RGB,
 } from "../../field/paint.ts";
 import type { Painter } from "../../field/field.ts";
@@ -26,6 +26,7 @@ interface Body {
   flash?: number; // 0..1, light caught by the flank in a turn
   tilt?: number; // nose down (+) or up (-) on screen, radians
   ink?: RGB; // flank colour
+  blink?: number; // 0 = eye open, 1 = shut
 }
 
 /** One fish centred on (x, y). */
@@ -141,7 +142,11 @@ export function fish(g: Grid, p: Pose & Body) {
       if (L > 14 && side3) {
         const e = Math.hypot(c - eyeC, (r - eyeRow) * 1.5) / eyeR;
         // A bright eye in a dark socket.
-        if (e < 1) { put(g, c, r, 64, mix(SAND, FOAM, 0.6), p.lit * 1.15); continue; }
+        if (e < 1) {
+          const shut = p.blink ?? 0;
+          put(g, c, r, shut > 0.7 ? 45 : shut > 0.35 ? 111 : 64, mix(SAND, FOAM, 0.6), p.lit * (1.15 - 0.4 * shut));
+          continue;
+        }
         if (detailed && e < 2.1) { put(g, c, r, 46, SEA, p.lit * 0.5); continue; }
       }
       // Dark back, bright flank; a flash bleaches it to foam.
@@ -169,7 +174,11 @@ const KINDS = {
   grouper: { length: 32, depth: 0.34, beat: 0.7, snap: 4, gleam: 0.12 },
 } as const;
 
-/** A school looping around (x, y); spanX (cells) and spanY (rows) are the half extents of its path. */
+/**
+ * A school looping around (x, y); spanX (cells) and spanY (rows) are the half extents of its path.
+ * Fish near the pointer lean aside a little; `ease` (0..1) scales that. A click sends a ripple of
+ * silver through the school, or makes a grouper blink and let go of a few bubbles; over by 5 s.
+ */
 export function shoal(
   g: Grid,
   p: Pose & {
@@ -177,7 +186,7 @@ export function shoal(
     count: number;
     spanX: number;
     spanY: number;
-    pointer?: { c: number; r: number; on: boolean };
+    pointer?: { c: number; r: number; on: boolean; ease?: number };
   },
 ) {
   const kind = KINDS[p.kind], seed = p.seed ?? 0;
@@ -191,6 +200,10 @@ export function shoal(
   const wide = p.spanX + a + L + 20, tall = p.spanY + b / 1.5 + L / 2 + 14;
   if (p.x + wide < 0 || p.x - wide > g.cols || p.y + tall < 0 || p.y - tall > g.rows) return;
 
+  const poke = p.poke ?? Infinity, big = p.kind === "grouper";
+  const loose = big ? 1 : 1 + 0.15 * step(0, 1.2, poke) * step(4.8, 2.2, poke);
+  const lean = p.pointer?.on ? 3 * clamp01(p.pointer.ease ?? 1) : 0;
+
   for (let i = 0; i < p.count; i++) {
     // A golden-angle spiral, jittered: even spacing without a visible lattice.
     const turn = i * 2.39996 + seed, far = p.count > 1 ? Math.sqrt((i + 0.5) / p.count) : 0;
@@ -200,21 +213,26 @@ export function shoal(
     const lag = 3.2 * clamp01(0.5 + 0.38 * (oy / b) + 0.16 * (ox / a) + 0.08 * (hash(i, seed + 3) - 0.5));
 
     const at = (t: number): [number, number] => {
-      let x = p.x + p.spanX * Math.sin(wx * (t - lag)) + ox + 1.5 * (noise(t * 0.5, i * 3.7 + seed) - 0.5);
-      let y = p.y + p.spanY * Math.sin(wy * (t - lag)) + oy / 1.5 + 1.5 * (noise(t * 0.5, i * 3.7 + seed + 50) - 0.5);
-      if (p.pointer?.on) {
+      let x = p.x + p.spanX * Math.sin(wx * (t - lag)) + ox * loose + 1.5 * (noise(t * 0.5, i * 3.7 + seed) - 0.5);
+      let y = p.y + p.spanY * Math.sin(wy * (t - lag)) + (oy * loose) / 1.5 + 1.5 * (noise(t * 0.5, i * 3.7 + seed + 50) - 0.5);
+      if (p.pointer && lean > 0) {
         const dx = x - p.pointer.c, dy = (y - p.pointer.r) * 1.5;
         const d2 = dx * dx + dy * dy;
-        const push = (17 * Math.exp(-d2 / 700)) / Math.sqrt(d2 + 6);
-        x += dx * push;
-        y += (dy * push) / 1.5;
+        if (d2 < 144) {
+          // Peaks near 2 cells and meets zero smoothly both at the pointer and at 12 cells.
+          const push = (lean * (1 - d2 / 144) ** 2) / Math.sqrt(d2 + 9);
+          x += dx * push;
+          y += (dy * push) / 1.5;
+        }
       }
       return [x, y];
     };
     const [x, y] = at(p.t);
     const [x2, y2] = at(p.t + 0.12);
-    const phi = Math.PI * step(-1, 1, kind.snap * Math.cos(wx * (p.t - lag))); // 0 = left, PI = right
-    const turning = bell((phi - Math.PI / 2) / 0.35), flash = turning * kind.gleam;
+    const facing = (t: number) => Math.PI * step(-1, 1, kind.snap * Math.cos(wx * (t - lag))); // 0 = left, PI = right
+    const phi = facing(p.t);
+    const turning = bell((phi - Math.PI / 2) / 0.35), ripple = big ? 0 : 0.75 * step(0, 0.3, poke) * bell((poke - 0.3 - lag) / 0.4);
+    const flash = Math.max(turning * kind.gleam, ripple);
     const vx = Math.abs(x2 - x) / 0.12, vy = ((y2 - y) * 1.5) / 0.12;
     const near = p.count > 2 ? i / p.count : 1; // later fish are drawn on top, larger and brighter
     fish(g, {
@@ -228,7 +246,19 @@ export function shoal(
       // Follow the path, but level off while turning.
       tilt: Math.max(-0.32, Math.min(0.32, 0.6 * Math.atan2(vy, vx + 5))) * (1 - turning),
       flash,
+      blink: big ? step(0, 0.7, poke) * step(2.7, 1.5, poke) : 0,
     });
+    if (!big) continue;
+    for (let k = 0; k < 3; k++) {
+      // Each bubble leaves the mouth where it was at that moment, then only rises.
+      const age = poke - 0.05 - 0.65 * k;
+      if (!(age > 0 && age < 3.2)) continue;
+      const [bx, by] = at(p.t - age);
+      const mouth = -Math.cos(facing(p.t - age)) * L * 0.55;
+      const s = clamp01(age / 2.6);
+      put(g, bx + mouth + 0.9 * Math.sin(age * 2.4 + k * 2), by - 3.4 * age, s < 0.2 ? 46 : s < 0.6 ? 111 : 79,
+        mix(FLASH, FOAM, s), p.lit * step(0, 0.25, age) * step(3.2, 2.2, age));
+    }
   }
 }
 
@@ -268,6 +298,158 @@ export function stream(g: Grid, p: Pose & { count: number; toX: number; toY: num
   }
 }
 
+const ORANGE: RGB = mix(EMBER, SAND, 0.5);
+const BANDS = [0.28, 0.54, 0.77]; // behind the eye, mid body, tail stem
+
+/** A clownfish centred on (x, y), about 18 cells long: plump, round finned, three white bands. */
+export function clownfish(g: Grid, p: Pose & { heading?: number }) {
+  const L = 18 * p.size, heading = p.heading ?? 0;
+  const cos = Math.cos(heading), side = cos < 0 ? -1 : 1;
+  const Ld = L * Math.max(0.4, Math.abs(cos));
+  const D = 0.2 * L;
+  const c0 = Math.max(0, Math.floor(p.x - Ld / 2 - 1)), c1 = Math.min(g.cols - 1, Math.ceil(p.x + Ld / 2 + 1));
+  const reach = (0.33 * L) / 1.5 + 1;
+  const r0 = Math.max(0, Math.floor(p.y - reach)), r1 = Math.min(g.rows - 1, Math.ceil(p.y + reach));
+  if (c0 > c1 || r0 > r1 || p.lit <= 0.02) return;
+  const t = p.t + 9 * hash(p.seed ?? 0, 21);
+  const paddle = 0.5 + 0.35 * Math.sin(t * 5), pc = Math.cos(paddle), ps = Math.sin(paddle);
+  const eyeC = Math.floor(p.x + side * 0.355 * Ld), eyeRow = Math.floor(p.y - (0.055 * L) / 1.5);
+
+  for (let r = r0; r <= r1; r++) {
+    for (let c = c0; c <= c1; c++) {
+      let sum = 0, white = 0, dark = 0, hits = 0;
+      for (let k = 0; k < 6; k++) {
+        const x = c - p.x + (k & 1 ? 0.75 : 0.25), y = (r - p.y + ((k >> 1) + 0.5) / 3) * 1.5;
+        const u = 0.5 - (x * side) / Ld;
+        if (u < 0 || u > 1) continue;
+        const q = y - 0.09 * L * u * u * Math.sin(TAU * (0.8 * u - 1.1 * t)); // waddle, mostly at the tail
+        const half = Math.max(D * TAPER[(u * 256) | 0], u > 0.6 ? 0.075 * L : 0);
+        const a = Math.abs(q);
+        if (u > 0.81) {
+          // A round paddle of a tail with a dark hem.
+          const e = Math.hypot((u - 0.86) / 0.14, q / (0.15 * L));
+          if (e > 1) continue;
+          hits++; sum += 0.6; dark += step(0.72, 0.95, e);
+          continue;
+        }
+        if (a > half) {
+          // Two soft humps on the back, one below, one belly fin.
+          const up = q < 0;
+          const hump = up
+            ? Math.max(0.085 * Math.sqrt(Math.max(0, 1 - ((u - 0.42) / 0.16) ** 2)), 0.1 * Math.sqrt(Math.max(0, 1 - ((u - 0.67) / 0.1) ** 2)))
+            : Math.max(0.09 * Math.sqrt(Math.max(0, 1 - ((u - 0.66) / 0.1) ** 2)), 0.1 * Math.sqrt(Math.max(0, 1 - ((u - 0.42) / 0.07) ** 2)));
+          const f = (a - half) / Math.max(0.01, hump * L);
+          if (f > 1) continue;
+          hits++; sum += 0.5; dark += 0.75 * step(0.45, 0.9, f);
+          continue;
+        }
+        const v = q / half;
+        hits++;
+        let s = 0.68 + 0.22 * step(-0.9, 0.1, v) - 0.18 * step(0.5, 1, v);
+        // Bands bow towards the tail and carry a thin dark edge.
+        for (const b of BANDS) {
+          const d = Math.abs(u - b - 0.03 * (1 - v * v)) * L, w = L * (b > 0.7 ? 0.034 : 0.056);
+          if (d < w) white++;
+          else if (L > 24 && d < w + 0.7) dark += 0.8;
+        }
+        const ax = (u - 0.36) * L, ay = q - 0.25 * D, along = ax * pc + ay * ps, across = ay * pc - ax * ps;
+        const e = Math.hypot((along - 0.08 * L) / (0.085 * L), across / (0.06 * L));
+        if (e < 1) { s = 0.95; if (e > 0.7) dark += 0.6; }
+        sum += s;
+      }
+      if (hits < 3) continue;
+      // A dark eye: a bright one gets lost beside the first white band.
+      if (c === eyeC && r === eyeRow) { put(g, c, r, 46, SEA, p.lit * 0.7); continue; }
+      const s = sum / hits, w = white / hits, d = Math.min(1, dark / hits);
+      const k = clamp01((w > 0.45 ? 0.92 : s) * (1 - 0.5 * d));
+      const ink = w > 0.45 ? mix(FOAM, FLASH, 0.12) : mix(mix(ORANGE, SAND, 0.75 * step(0.55, 0.95, s)), EMBER, 0.9 * d);
+      put(g, c, r, pick(R_FOAM, Math.max(0.1, k)), ink, p.lit * (0.5 + 0.6 * k));
+    }
+  }
+}
+
+/** One curtain of anemone tentacles; `front` ones are shorter so a fish can sit between the two. */
+function tentacles(g: Grid, p: Pose, front: boolean) {
+  const S = p.size, seed = (p.seed ?? 0) + (front ? 40 : 0);
+  const glow = step(0, 0.5, p.poke ?? Infinity) * step(5, 2.5, p.poke ?? Infinity);
+  const locks = front ? 10 : 13; // few enough to leave dark water between them
+  for (let i = 0; i < locks; i++) {
+    const j = (i * 7) % locks; // shuffled, so neighbours overlap in no clear order
+    const n = ((j + 0.5) / locks) * 2 - 1 + 0.08 * (hash(j, seed) - 0.5);
+    const tall = (front ? 9 : 14) * (1 - 0.3 * n * n) * (0.62 + 0.38 * hash(j, seed + 1)) * S;
+    const root = n * 10 * S, lean = n * 7 * S;
+    const shade = front ? 1 : 0.62;
+    const steps = Math.ceil(tall * 2);
+    let lastC = NaN, lastR = NaN;
+    for (let k = 0; k <= steps; k++) {
+      const h = k / steps;
+      // One slow swell crosses the whole crown; every tentacle adds a little of its own.
+      const sway = 2.1 * S * h * h * Math.sin(p.t * 0.7 - n * 1.6 - h * 1.1) + 0.7 * S * h * Math.sin(p.t * 1.1 + j * 2.3 - h * 3);
+      const c = Math.floor(p.x + root + lean * Math.pow(h, 1.4) + sway), r = Math.floor(p.y - 1 - h * tall);
+      if (c === lastC && r === lastR) continue;
+      lastC = c; lastR = r;
+      if (k >= steps - 1) {
+        // Rounded bright tip.
+        const ink = mix(FLASH, FOAM, 0.4 + 0.6 * glow), lit = p.lit * shade * (1 + 0.25 * glow);
+        put(g, c, r, 48, ink, lit);
+        if (S > 0.8) put(g, c + 1, r, 111, ink, lit * 0.8);
+      } else {
+        const s = 0.3 + 0.35 * h;
+        put(g, c, r, pick(R_FOAM, s + 0.12), mix(SEA, TQ, 0.25 + 0.75 * h), p.lit * shade * (0.4 + 0.5 * h));
+        put(g, c + 1, r, pick(R_FOAM, s - 0.16), mix(DEEP, SEA, 0.5 + 0.5 * h), p.lit * shade * (0.45 + 0.3 * h));
+      }
+    }
+  }
+}
+
+/** The fleshy foot the tentacles grow from. */
+function foot(g: Grid, p: Pose) {
+  const w = 11.5 * p.size, h = 3.2 * p.size;
+  for (let r = Math.floor(p.y - h); r < p.y; r++) {
+    const k = (p.y - r - 0.5) / h, half = w * (0.82 + 0.18 * k * k);
+    for (let c = Math.ceil(p.x - half); c < p.x + half; c++) {
+      const v = (c + 0.5 - p.x) / half;
+      const s = 0.22 + 0.3 * (1 - v * v) + 0.16 * Math.cos(v * 26);
+      put(g, c, r, pick(R_FOAM, Math.max(0.1, s)), mix(EMBER, SAND, 0.4 * k), p.lit * (0.35 + 0.5 * s));
+    }
+  }
+}
+
+const anemoneSeen = (g: Grid, p: Pose) =>
+  p.y > 0 && p.y - 24 * p.size < g.rows && p.x + 24 * p.size > 0 && p.x - 24 * p.size < g.cols;
+
+/** A sea anemone standing on (x, y), about 34 cells wide and 14 rows tall. */
+export function anemone(g: Grid, p: Pose) {
+  if (!anemoneSeen(g, p)) return;
+  tentacles(g, p, false);
+  foot(g, p);
+  tentacles(g, p, true);
+}
+
+/** An anemone with a pair of clownfish at home in it. Clicked, they duck in and peek out again by 6 s. */
+export function anemoneHome(g: Grid, p: Pose) {
+  if (!anemoneSeen(g, p)) return;
+  const poke = p.poke ?? Infinity, seed = p.seed ?? 0;
+  tentacles(g, p, false);
+  for (let i = 1; i >= 0; i--) {
+    // The smaller one is shyer: first in, last out.
+    const hide = step(0, 1.2 + 0.3 * (1 - i), poke) * step(5.4 + 0.5 * i, 2.4 + 0.5 * i, poke);
+    const w = 0.42 - 0.07 * i, a = p.t * w + i * 2.6 + seed;
+    const x = (i ? 9 : -7) + 3 * Math.sin(a), y = (i ? -10.5 : -15) + 2 * Math.sin(p.t * 0.31 + i * 2 + seed);
+    clownfish(g, {
+      x: p.x + p.size * (x + ((i ? 5 : -5) - x) * 0.7 * hide),
+      y: p.y + p.size * (y + (-7.5 - y) * hide),
+      size: p.size * (i ? 0.72 : 1),
+      t: p.t,
+      seed: seed + i,
+      lit: p.lit * (1 - 0.15 * hide),
+      heading: Math.PI * step(1, -1, 3 * Math.cos(a)),
+    });
+  }
+  foot(g, p);
+  tentacles(g, p, true);
+}
+
 const centre = (g: Grid, t: number, lit = 1) => ({ x: g.cols / 2, y: g.rows / 2, size: 1, t, lit });
 
 export const lab: Record<string, Painter> = {
@@ -280,6 +462,16 @@ export const lab: Record<string, Painter> = {
   sardines: (g, { t }) => shoal(g, { ...centre(g, t), kind: "sardine", count: 75, spanX: g.cols * 0.27, spanY: g.rows * 0.14 }),
   scatter: (g, { t }) =>
     shoal(g, { ...centre(g, t), kind: "sardine", count: 75, spanX: g.cols * 0.27, spanY: g.rows * 0.14, pointer: { c: g.cols / 2, r: g.rows / 2, on: true } }),
+  sardinesPoke: (g, { t }) => shoal(g, { ...centre(g, t), poke: t % 10, kind: "sardine", count: 75, spanX: g.cols * 0.2, spanY: g.rows * 0.1 }),
+  grouperPoke: (g, { t }) => shoal(g, { ...centre(g, t), size: 1.3, poke: t % 10, kind: "grouper", count: 1, spanX: g.cols * 0.2, spanY: g.rows * 0.1 }),
+  clownfish: (g, { t }) => {
+    clownfish(g, { ...centre(g, t), y: g.rows * 0.25 });
+    clownfish(g, { ...centre(g, t), y: g.rows * 0.45, size: 0.7, heading: Math.PI });
+    clownfish(g, { ...centre(g, t), y: g.rows * 0.72, size: 1.6, heading: t % TAU });
+  },
+  anemone: (g, { t }) => anemone(g, { ...centre(g, t), y: g.rows * 0.7 }),
+  anemoneHome: (g, { t }) => anemoneHome(g, { ...centre(g, t), y: g.rows * 0.7 }),
+  anemoneHomePoke: (g, { t }) => anemoneHome(g, { ...centre(g, t), y: g.rows * 0.7, poke: t % 10 }),
   fusiliers: (g, { t }) => shoal(g, { ...centre(g, t), kind: "fusilier", count: 12, spanX: g.cols * 0.27, spanY: g.rows * 0.14 }),
   groupers: (g, { t }) => shoal(g, { ...centre(g, t), kind: "grouper", count: 2, spanX: g.cols * 0.27, spanY: g.rows * 0.1 }),
   streams: (g, { t }) => {
