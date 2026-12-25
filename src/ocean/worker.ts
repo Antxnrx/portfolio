@@ -6,17 +6,22 @@ import { clear, type Grid } from "../field/paint.ts";
 import { cast } from "./cast.ts";
 import { quieten } from "./quiet.ts";
 import { tint, water } from "./water.ts";
-import type { World } from "./world.ts";
+import { createSecrets } from "./secrets.ts";
+import type { Pointer, World } from "./world.ts";
 
 export type ToWorker =
   | { type: "init"; data: ArrayBuffer }
   | { type: "layout"; geometry: Geometry; coverage: Float32Array }
   | { type: "world"; world: World }
-  | { type: "frame"; t: number; top: number; pointer: { c: number; r: number; on: boolean } };
+  | { type: "tap"; c: number; row: number } // world cells
+  | { type: "frame"; t: number; now: number; top: number; pointer: Pointer; still: boolean };
 
-export type FromWorker = {
+export type FromWorker = Frame | { type: "found"; name: string };
+
+export type Frame = {
   type: "frame";
   top: number; // integer world row the frame starts at
+  hot: boolean; // the pointer is over something clickable
   ms: number;
   letters: Uint8Array;
   rgb: Uint8Array;
@@ -30,6 +35,7 @@ let halo: ReturnType<typeof createHalo> | null = null;
 let coverage: Float32Array = new Float32Array(128);
 let world: World | null = null;
 let simKey = "";
+const secrets = createSecrets((name) => (self as unknown as Worker).postMessage({ type: "found", name } satisfies FromWorker));
 
 /** The surf is precomputed from the top of the page down to the waterline. */
 function buildSim() {
@@ -52,6 +58,8 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
   } else if (msg.type === "world") {
     world = msg.world;
     buildSim();
+  } else if (msg.type === "tap") {
+    if (world) secrets.tap(msg.c, msg.row, world);
   } else if (sim && halo && world && geometry) {
     const t0 = performance.now();
     const { cols, rows } = geometry;
@@ -62,13 +70,14 @@ self.onmessage = (e: MessageEvent<ToWorker>) => {
       g.letters.set(f.letters);
       g.rgb.set(f.rgb);
     } else clear(g);
-    const m = { t, top, world, pointer: msg.pointer };
+    const m = { t, top, world, pointer: msg.pointer, touch: secrets.begin(msg.now, top, msg.still) };
     water(g, m);
     for (const layer of cast) layer(g, m);
+    secrets.draw(g, m);
     quieten(g, top, world.quiet);
     const h = halo(g.letters, g.rgb, coverage, new Uint8Array(g.rgb.length));
     tint(g, h, top, world, t);
-    const reply: FromWorker = { type: "frame", top, ms: performance.now() - t0, letters: g.letters, rgb: g.rgb, halo: h };
+    const reply: Frame = { type: "frame", top, hot: secrets.over(msg.pointer), ms: performance.now() - t0, letters: g.letters, rgb: g.rgb, halo: h };
     (self as unknown as Worker).postMessage(reply, [g.letters.buffer, g.rgb.buffer, h.buffer]);
   }
 };

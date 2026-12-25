@@ -4,7 +4,7 @@
 import { shore, type Geometry } from "./waves/sim.ts";
 import { buildAtlas, FONT } from "./waves/glyphs.ts";
 import { createRenderer } from "./waves/renderer.ts";
-import type { FromWorker, ToWorker } from "./ocean/worker.ts";
+import type { Frame, FromWorker, ToWorker } from "./ocean/worker.ts";
 import { ambient } from "./ocean/water.ts";
 import type { Box, World } from "./ocean/world.ts";
 
@@ -13,6 +13,7 @@ export interface SceneOptions {
   still: () => boolean; // true: hold time still (reduced motion, or ?t=)
   stillTime: number;
   onStats?: (text: string) => void;
+  onFound?: (name: string) => void; // the visitor clicked something hidden
 }
 
 const SPARE = 14; // rows rendered above and below the screen, so fast scrolls stay covered
@@ -98,14 +99,12 @@ export async function startScene(o: SceneOptions) {
   }
 
   const epoch = performance.now();
-  let latest: FromWorker | null = null;
+  let latest: Frame | null = null;
   let fresh = false, inFlight = false, drawnTop = -1, askedAt = 0;
   let frames = 0, statsAt = performance.now(), simMs = 0;
   const mouse = { x: 0, y: 0, on: false };
   addEventListener("pointermove", (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, on: e.pointerType === "mouse" }), { passive: true });
-  // When the pointer leaves, it drifts off rather than vanishing, so fish that
-  // were dodging it swim back instead of snapping.
-  let leaving = false;
+  let leaving = false, presence = 0;
   document.documentElement.addEventListener("pointerleave", () => (leaving = true));
   document.documentElement.addEventListener("pointerenter", () => (leaving = false));
 
@@ -116,6 +115,14 @@ export async function startScene(o: SceneOptions) {
     lastY = scrollY;
     lead = Math.round(Math.max(1 - SPARE, Math.min(SPARE - 1, rows)));
   };
+  // Anything that is not a control or selected text belongs to the water.
+  let poked = false;
+  document.addEventListener("click", (e) => {
+    if ((e.target as Element).closest("a, button, input") || String(getSelection())) return;
+    send({ type: "tap", c: e.clientX / cellW, row: (e.clientY + scrollY) / cellH });
+    poked = true;
+  });
+
   const wantTop = () => {
     const last = Math.max(0, Math.floor(worldRows - g.rows));
     return Math.min(last, Math.max(0, Math.round(scrollY / cellH) - SPARE + lead));
@@ -124,15 +131,18 @@ export async function startScene(o: SceneOptions) {
   function request() {
     if (inFlight) return;
     inFlight = true;
+    poked = false;
     askedAt = performance.now();
-    if (leaving && mouse.on && (mouse.x -= 30) < -500) mouse.on = false;
+    // Ramp the mouse's presence so nothing in the water reacts with a jolt.
+    presence += ((mouse.on && !leaving ? 1 : 0) - presence) * 0.08;
     const top = wantTop();
     const t = o.still() ? o.stillTime : (askedAt - epoch) / 1000;
-    const pointer = { c: mouse.x / cellW, r: (mouse.y + scrollY) / cellH - top, on: mouse.on && !o.still() };
-    send({ type: "frame", t, top, pointer });
+    const pointer = { c: mouse.x / cellW, r: (mouse.y + scrollY) / cellH - top, on: mouse.on && !leaving, ease: o.still() ? 0 : presence };
+    send({ type: "frame", t, now: (askedAt - epoch) / 1000, top, pointer, still: o.still() });
   }
 
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
+    if (e.data.type === "found") return void o.onFound?.(e.data.name);
     inFlight = false;
     if (e.data.letters.length !== g.cols * g.rows) return void request(); // made before a resize
     latest = e.data;
@@ -146,12 +156,13 @@ export async function startScene(o: SceneOptions) {
       renderer.draw(latest.letters, latest.rgb, latest.halo);
       drawnTop = latest.top;
       o.canvas.style.transform = `translate3d(0, ${(drawnTop * cellH).toFixed(2)}px, 0)`;
+      document.documentElement.classList.toggle("is-hot", latest.hot);
       fresh = false;
       frames++;
     }
     // Moving: ask again as soon as the last frame is on screen, at most ~30/s
     // unless the page has scrolled. Still: only when the view moves.
-    const moved = wantTop() !== drawnTop;
+    const moved = wantTop() !== drawnTop || poked;
     if (!fresh && (moved || (!o.still() && !document.hidden && performance.now() - askedAt > 30))) request();
     if (o.onStats) {
       const now = performance.now();
