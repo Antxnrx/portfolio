@@ -14,7 +14,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   </head>
   <body>
-    <canvas id="shore" aria-hidden="true"></canvas>
+    <div class="ocean" aria-hidden="true"><canvas id="shore"></canvas></div>
     <a class="skip" href="#about">skip to content</a>
 
     <header class="bar">
@@ -41,7 +41,9 @@
         <p class="hero__cue" aria-hidden="true"><span>dive in</span> <span class="hero__tide">~ ~ ~</span> <span class="hero__arrow">v</span></p>
       </section>
 
-      <section id="about" class="section" aria-labelledby="about-h">
+      <div class="crossing" data-anchor="waterline" aria-hidden="true"></div>
+
+      <section id="about" data-anchor="about" class="section" aria-labelledby="about-h">
         <h2 id="about-h" class="rule" data-decode>01 // about</h2>
         <p class="depth" aria-hidden="true">000m <span>/ the shore</span></p>
         <div class="split split--about">
@@ -64,15 +66,11 @@
             <div><dt>study</dt><dd>btech, vijaybhoomi university, class of 2027</dd></div>
           </dl>
         </div>
-        <figure class="scene scene--lighthouse" data-reveal aria-hidden="true">
-          <canvas data-scene="lighthouse"></canvas>
-        </figure>
         </div>
       </section>
 
-      <div class="swell" aria-hidden="true"><canvas data-scene="swell" data-depth="0.15"></canvas></div>
 
-      <section id="work" class="section" aria-labelledby="work-h">
+      <section id="work" data-anchor="work" class="section" aria-labelledby="work-h">
         <h2 id="work-h" class="rule" data-decode>02 // work</h2>
         <p class="depth" aria-hidden="true">040m <span>/ charted waters</span></p>
         <p class="section__note" data-reveal>
@@ -80,9 +78,6 @@
           you reach it.
         </p>
         <div class="split split--work">
-        <figure class="scene scene--sonar" aria-hidden="true">
-          <canvas data-scene="sonar"></canvas>
-        </figure>
         <ol class="work">
           <li class="card" data-frame data-reveal>
             <h3 class="card__name">24LLM</h3>
@@ -163,15 +158,11 @@
         </div>
       </section>
 
-      <div class="swell" aria-hidden="true"><canvas data-scene="swell" data-depth="0.45"></canvas></div>
 
-      <section id="stack" class="section" aria-labelledby="stack-h">
+      <section id="stack" data-anchor="stack" class="section" aria-labelledby="stack-h">
         <h2 id="stack-h" class="rule" data-decode>03 // stack</h2>
         <p class="depth" aria-hidden="true">120m <span>/ currents</span></p>
         <p class="section__note" data-reveal>Four currents I work in. In practice they run into each other.</p>
-        <figure class="scene scene--currents" data-reveal aria-hidden="true">
-          <canvas data-scene="currents"></canvas>
-        </figure>
         <dl class="stack" data-reveal>
           <div>
             <dt>ai systems</dt>
@@ -192,7 +183,7 @@
         </dl>
       </section>
 
-      <section id="log" class="section" aria-labelledby="log-h">
+      <section id="log" data-anchor="log" class="section" aria-labelledby="log-h">
         <h2 id="log-h" class="rule" data-decode>04 // log</h2>
         <p class="depth" aria-hidden="true">180m <span>/ descent</span></p>
         <p class="section__note" data-reveal>How I got here, from the surface down.</p>
@@ -231,15 +222,11 @@
             <p>BTech, class of 2027. Still going deeper.</p>
           </li>
         </ol>
-        <figure class="scene scene--descent" aria-hidden="true">
-          <canvas data-scene="descent"></canvas>
-        </figure>
         </div>
       </section>
 
-      <div class="swell" aria-hidden="true"><canvas data-scene="swell" data-depth="0.8"></canvas></div>
 
-      <section id="studio" class="section" aria-labelledby="studio-h">
+      <section id="studio" data-anchor="studio" class="section" aria-labelledby="studio-h">
         <h2 id="studio-h" class="rule" data-decode>05 // studio</h2>
         <p class="depth" aria-hidden="true">340m <span>/ the deep</span></p>
         <p class="section__note" data-reveal>
@@ -256,13 +243,10 @@
         </ul>
         <p data-reveal><a class="btn" href="https://aexiz.in">[ visit aexiz.in -&gt; ]</a></p>
         </div>
-        <figure class="scene scene--jelly" data-reveal aria-hidden="true">
-          <canvas data-scene="jelly"></canvas>
-        </figure>
         </div>
       </section>
 
-      <section id="contact" class="section contact" aria-labelledby="contact-h">
+      <section id="contact" data-anchor="contact" class="section contact" aria-labelledby="contact-h">
         <h2 id="contact-h" class="contact__h" data-decode>let's build something fast.</h2>
         <p class="contact__line" data-reveal>
           Back at the shore. Open for AI systems, product builds and design work through Aexiz. Say hi anywhere

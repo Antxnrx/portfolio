@@ -140,20 +140,3 @@ export function setupScrollUI() {
   };
   requestAnimationFrame(update);
 }
-
-/**
- * Scroll -> scene. Leaving the hero drifts the view out to sea and quietens it
- * so text reads; the final screen brings the shore back up behind the contact.
- */
-export function sceneState() {
-  const vh = innerHeight, y = scrollY;
-  const max = document.documentElement.scrollHeight - vh;
-  const ease = (v: number) => 1 - (1 - v) ** 3;
-  const leave = ease(clamp01(y / (vh * 0.9)));
-  // The return only plays across the final ~70% of a screen, so it lands
-  // behind the contact block and never under the studio text above it.
-  const back = ease(clamp01((y - (max - vh * 0.7)) / (vh * 0.7)));
-  const out = leave * (1 - back);
-  const dim = (1 - 0.74 * leave) * (1 - back) + 0.72 * back;
-  return { pan: out, dim };
-}
