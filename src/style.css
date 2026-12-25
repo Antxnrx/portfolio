@@ -137,7 +137,7 @@ ul {
   gap: 1rem;
   padding: 1rem var(--gutter);
   font-size: 0.8125rem;
-  background: linear-gradient(#000c, #0006 60%, #0000);
+  background: linear-gradient(#000 45%, #000b 70%, #0000);
 }
 
 .bar__mark {
@@ -252,6 +252,7 @@ ul {
 }
 
 .banner {
+  width: fit-content; /* the water calms behind this box, so keep it to the name */
   margin: 0 0 1.25rem;
   color: var(--foam);
   font: 500 1em / 1.05 var(--font);
@@ -417,19 +418,17 @@ ul {
   gap: 2rem;
 }
 
-/* Cards drift down in two loose columns, leaving open water beside each one
-   for whatever is swimming past. */
+/* Cards drift down the page from side to side, leaving open water beside each
+   one for whatever is swimming past. */
 @media (min-width: 900px) {
   .work {
-    grid-template-columns: 1fr 1fr;
-    gap: 0 4rem;
+    gap: 1.25rem;
   }
-  .card {
-    grid-column: 1;
-    margin-top: 2rem;
+  .work .card {
+    width: 47%;
   }
-  .card:nth-child(even) {
-    grid-column: 2;
+  .work .card:nth-child(even) {
+    justify-self: end;
   }
 }
 
@@ -680,7 +679,7 @@ ul {
   text-shadow: 0 0 0.8em #1de7e099;
 }
 
-/* contact: the shore comes back up behind this */
+/* contact: the seabed rises behind this */
 
 .contact {
   min-height: 92svh;
@@ -749,6 +748,10 @@ ul {
 /* Quiet stretches between sections: the big creatures appear here. */
 .open-water {
   height: 45svh;
+}
+
+.open-water[data-anchor="above-contact"] {
+  height: 32svh;
 }
 
 .contact__up {
