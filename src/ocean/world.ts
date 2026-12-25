@@ -1,0 +1,52 @@
+// The ocean behind the page is one tall world measured in glyph cells: row 0
+// is the top of the document and it scrolls 1:1 with it. The page tells the
+// world where its sections are, so creatures are placed by content, not pixels.
+import type { Grid } from "../field/paint.ts";
+
+/** A box in world cells. */
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export interface World {
+  cols: number;
+  rows: number; // whole document
+  viewRows: number; // one screen
+  waterline: number; // world row where the sea is entered
+  anchors: Record<string, Box>; // [data-anchor] elements by name
+  quiet: Box[]; // text the water must stay calm behind
+}
+
+/** One rendered moment. The grid covers world rows top .. top + g.rows. */
+export interface Moment {
+  t: number; // seconds
+  top: number; // world row of grid row 0
+  world: World;
+  pointer: { c: number; r: number; on: boolean }; // in grid cells
+}
+
+export type Layer = (g: Grid, m: Moment) => void;
+
+/**
+ * Where and how to draw one creature. x and y are grid cells (fractions
+ * allowed, may be off-grid). Cells are 1.5x taller than wide, so shapes
+ * measure vertical distance as (row - y) * 1.5.
+ */
+export interface Pose {
+  x: number;
+  y: number;
+  size: number; // 1 = the creature's natural size
+  t: number;
+  lit: number; // overall brightness, 1 = normal
+  seed?: number;
+}
+
+/** 0 at the surface, 1 on the seabed. */
+export const depthAt = (w: World, row: number) =>
+  Math.min(1, Math.max(0, (row - w.waterline) / Math.max(1, w.rows - w.waterline)));
+
+/** Is any of the span top-reach .. top+reach on the grid? Skip drawing if not. */
+export const onGrid = (g: Grid, y: number, reach: number) => y + reach >= 0 && y - reach < g.rows;
