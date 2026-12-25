@@ -161,10 +161,12 @@ export function fish(g: Grid, p: Pose & Body) {
   }
 }
 
+// Big fish turn quickly for their size and barely flash; seen end-on for long
+// they would be a bright blob. `snap` is how brisk the turn is, `gleam` how much it flashes.
 const KINDS = {
-  sardine: { length: 8, depth: 0.24, beat: 2.5 },
-  fusilier: { length: 16, depth: 0.28, beat: 1.6, stripe: true },
-  grouper: { length: 32, depth: 0.34, beat: 0.7 },
+  sardine: { length: 8, depth: 0.24, beat: 2.5, snap: 1, gleam: 1 },
+  fusilier: { length: 16, depth: 0.28, beat: 1.6, stripe: true, snap: 2.5, gleam: 0.5 },
+  grouper: { length: 32, depth: 0.34, beat: 0.7, snap: 4, gleam: 0.12 },
 } as const;
 
 /** A school looping around (x, y); spanX (cells) and spanY (rows) are the half extents of its path. */
@@ -211,8 +213,8 @@ export function shoal(
     };
     const [x, y] = at(p.t);
     const [x2, y2] = at(p.t + 0.12);
-    const phi = Math.PI * step(-1, 1, Math.cos(wx * (p.t - lag))); // 0 = left, PI = right
-    const flash = bell((phi - Math.PI / 2) / 0.35);
+    const phi = Math.PI * step(-1, 1, kind.snap * Math.cos(wx * (p.t - lag))); // 0 = left, PI = right
+    const turning = bell((phi - Math.PI / 2) / 0.35), flash = turning * kind.gleam;
     const vx = Math.abs(x2 - x) / 0.12, vy = ((y2 - y) * 1.5) / 0.12;
     const near = p.count > 2 ? i / p.count : 1; // later fish are drawn on top, larger and brighter
     fish(g, {
@@ -224,7 +226,7 @@ export function shoal(
       lit: p.lit * (0.62 + 0.43 * near) * (1 + 0.35 * flash),
       heading: Math.PI - phi,
       // Follow the path, but level off while turning.
-      tilt: Math.max(-0.32, Math.min(0.32, 0.6 * Math.atan2(vy, vx + 5))) * (1 - flash),
+      tilt: Math.max(-0.32, Math.min(0.32, 0.6 * Math.atan2(vy, vx + 5))) * (1 - turning),
       flash,
     });
   }
