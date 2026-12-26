@@ -12,6 +12,7 @@ export interface SceneOptions {
   canvas: HTMLCanvasElement; // inside a wrapper as tall as the page
   still: () => boolean; // true: hold time still (reduced motion, or ?t=)
   stillTime: number;
+  paused?: () => boolean; // true: hold the water exactly where it is
   onStats?: (text: string) => void;
   onFound?: (name: string) => void; // the visitor clicked something hidden
 }
@@ -98,6 +99,9 @@ export async function startScene(o: SceneOptions) {
     o.canvas.parentElement!.style.background = `linear-gradient(#000 ${line.toFixed(0)}px, ${stops.join(", ")})`;
   }
 
+  const held = () => o.still() || !!o.paused?.();
+  // Water time only runs while nothing holds it, so resuming never jumps.
+  let clock = 0, clockAt = performance.now();
   const epoch = performance.now();
   let latest: Frame | null = null;
   let fresh = false, inFlight = false, drawnTop = -1, askedAt = 0;
@@ -136,9 +140,11 @@ export async function startScene(o: SceneOptions) {
     // Ramp the mouse's presence so nothing in the water reacts with a jolt.
     presence += ((mouse.on && !leaving ? 1 : 0) - presence) * 0.08;
     const top = wantTop();
-    const t = o.still() ? o.stillTime : (askedAt - epoch) / 1000;
-    const pointer = { c: mouse.x / cellW, r: (mouse.y + scrollY) / cellH - top, on: mouse.on && !leaving, ease: o.still() ? 0 : presence };
-    send({ type: "frame", t, now: (askedAt - epoch) / 1000, top, pointer, still: o.still() });
+    if (!held()) clock += Math.min(0.25, (askedAt - clockAt) / 1000);
+    clockAt = askedAt;
+    const t = o.still() ? o.stillTime : clock;
+    const pointer = { c: mouse.x / cellW, r: (mouse.y + scrollY) / cellH - top, on: mouse.on && !leaving, ease: held() ? 0 : presence };
+    send({ type: "frame", t, now: (askedAt - epoch) / 1000, top, pointer, still: held() });
   }
 
   worker.onmessage = (e: MessageEvent<FromWorker>) => {
@@ -163,7 +169,7 @@ export async function startScene(o: SceneOptions) {
     // Moving: ask again as soon as the last frame is on screen, at most ~30/s
     // unless the page has scrolled. Still: only when the view moves.
     const moved = wantTop() !== drawnTop || poked;
-    if (!fresh && (moved || (!o.still() && !document.hidden && performance.now() - askedAt > 30))) request();
+    if (!fresh && (moved || (!held() && !document.hidden && performance.now() - askedAt > 30))) request();
     if (o.onStats) {
       const now = performance.now();
       if (now - statsAt > 500) {
