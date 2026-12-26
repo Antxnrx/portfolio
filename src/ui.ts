@@ -173,3 +173,27 @@ export function setupSecrets() {
     timer = window.setTimeout(() => line.classList.remove("is-on"), 5000);
   };
 }
+
+/** A switch that holds the water still, remembered between visits. */
+export function setupPause() {
+  const button = document.querySelector<HTMLButtonElement>(".pause")!;
+  let paused = false;
+  try {
+    paused = localStorage.getItem("paused") === "1";
+  } catch {} // storage can be blocked; the switch still works for this visit
+  const show = () => {
+    button.textContent = paused ? "[ play ]" : "[ pause ]";
+    button.setAttribute("aria-label", paused ? "Play background motion" : "Pause background motion");
+    document.documentElement.classList.toggle("is-paused", paused);
+  };
+  button.addEventListener("click", () => {
+    paused = !paused;
+    try {
+      localStorage.setItem("paused", paused ? "1" : "0");
+    } catch {}
+    show();
+  });
+  show();
+  button.hidden = false;
+  return () => paused;
+}

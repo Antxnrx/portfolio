@@ -786,3 +786,40 @@ ul {
 .finds.is-on {
   opacity: 1;
 }
+
+/* ---------------------------------------------------------------- pause */
+
+/* Sits just left of the scroll meter. */
+.pause {
+  position: fixed;
+  right: calc(var(--gutter) + 9.5rem);
+  bottom: 0.6rem;
+  z-index: 5;
+  padding: 0.4rem 0.5ch;
+  border: 0;
+  background: none;
+  color: var(--dim);
+  font: 400 0.75rem / 1.6 var(--font);
+  cursor: pointer;
+}
+
+.pause:hover {
+  color: var(--foam);
+}
+
+.pause:focus-visible {
+  outline: 1px dashed var(--tq);
+}
+
+.is-paused *,
+.is-paused *::before,
+.is-paused *::after {
+  animation-play-state: paused !important;
+}
+
+/* The water is already still for these visitors. */
+@media (prefers-reduced-motion: reduce) {
+  .pause {
+    display: none;
+  }
+}

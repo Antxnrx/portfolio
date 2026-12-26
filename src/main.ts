@@ -8,6 +8,7 @@ import {
   fillBanners,
   reducedMotion,
   setupDecoding,
+  setupPause,
   setupReveals,
   setupScrollUI,
   setupSecrets,
@@ -30,6 +31,7 @@ startScene({
   canvas: document.querySelector<HTMLCanvasElement>("#shore")!,
   still: () => frozenAt !== null || reducedMotion.matches,
   stillTime: frozenAt ?? 6.4,
+  paused: setupPause(),
   onFound: setupSecrets(),
   onStats: params.has("debug") ? (s) => (stats.textContent = s) : undefined,
 }).catch((err) => {
